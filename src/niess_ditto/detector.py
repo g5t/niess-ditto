@@ -94,6 +94,10 @@ class SimDetector(McStasSimulation):
                            "readout of n counts, which the beam monitor EFU histograms "
                            "the same, rather than as n readouts (mcstas-readout-master "
                            ">= 0.9.0)", type=bool, settable=True, default=True),
+        "heavy_ray_events": Param("Warn when one collected ray is expected to replay as "
+                                  "more events than this: the count is then a few rays "
+                                  "drawn many times over (0: never)",
+                                  type=floatrange(0), settable=True, default=1.0),
     }
 
     parameter_overrides = {
@@ -261,8 +265,33 @@ class SimDetector(McStasSimulation):
         # the values went to their PVs before the point was simulated
         publisher = PointPublisher(lambda pars: None)
         for path in files:
+            heavy = {g: e for g, e in heaviest_rays(path, config.counting_time).items()
+                     if self.heavy_ray_events and e > self.heavy_ray_events}
+            if heavy:
+                self.log.warning(
+                    "one ray is expected to replay as many events (%s): those groups are "
+                    "a few rays drawn many times over; simulate more rays per charge, or "
+                    "split at the sample", ", ".join(f"{g} {e:.3g}" for g, e in heavy.items()))
             self.log.info("replaying %s", path)
             replay_file(str(path), config, publisher, settle=self.settle)
+
+
+def heaviest_rays(path, counting_time):
+    """``{group: events}``: the most events one ray of each collector group in the file
+    at ``path`` is expected to replay as, ``weight / normalization * counting_time``."""
+    import h5py
+
+    out = {}
+    with h5py.File(path, "r") as f:
+        for name, group in f.items():
+            if not (isinstance(group, h5py.Group) and "readouts" in group
+                    and "normalizations" in group):
+                continue
+            weights = group["readouts"].fields("weight")[()]
+            normalization = group["normalizations"][()]
+            if weights.size and normalization.size and normalization.min() > 0:
+                out[name] = float(weights.max() / normalization.min() * counting_time)
+    return out
 
 
 class ChargeChannel(ActiveChannel, Waitable):
