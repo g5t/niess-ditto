@@ -193,6 +193,16 @@ def livedata_devices(real, broker, data_timeout):
     return devices
 
 
+def device_limits(config, limits, unlimited=(-1e9, 1e9)):
+    """The ``abslimits`` of a real device with ``config``: those ``limits`` gives any of
+    the PVs it names, or ``unlimited``."""
+    pvs = {v for k, v in config.items() if k.endswith("pv") and isinstance(v, str)}
+    found = {tuple(limits[pv]) for pv in pvs & set(limits or {})}
+    if len(found) > 1:
+        raise ValueError(f"different limits for one device's PVs {sorted(pvs)}: {found}")
+    return found.pop() if found else unlimited
+
+
 def make_ditto_setup(
     instrument_json=None,
     structure_json=None,
@@ -210,6 +220,7 @@ def make_ditto_setup(
     model_options=None,
     sample_builder_options=None,
     replay_efus=None,
+    limits=None,
 ):
     """Return the ``devices`` dict of a DITTO setup.
 
@@ -232,6 +243,10 @@ def make_ditto_setup(
     is called with a directory, writes what the EFUs and the replay read into it, and
     returns ``{"efu": [...], "senders": path}`` -- EFUs as ``mp-nexus-services --efu``
     takes them, added to ``efu``, and readout-replay's senders (see `build_replay`).
+    ``limits`` maps a real device's PV to the ``(low, high)`` it can reach, in the
+    device's units: ``{"BIFRO-DtCar:MC-RotZ-01:Mtr": (45, 135)}``. The real limits live in
+    the IOC, not in the NICOS setups; a device without any keeps no limits, and one whose
+    model default lies outside them starts at the nearer limit.
     """
     from mccode_antlr.common.expression import DataType
     from mccode_plumber.manage.orchestrate import get_instr_name_and_parameters, load_file_json
@@ -280,6 +295,8 @@ def make_ditto_setup(
             unit=_unit(p),
             abslimits=(-1e9, 1e9),
         )
+        if nicos_name is not None:
+            config["abslimits"] = device_limits(found.devices[nicos_name][1], limits)
         if nicos_name in found.negated:
             config["sign"] = -1
         if p.value.has_value:

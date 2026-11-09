@@ -31,6 +31,10 @@ devices = make_ditto_setup(
     model_options={"real_pv_names": True, **({"collect": True} if collect else {})},
     # The real instrument's setups name the devices, matched to parameters by PV
     nicos_setups=[Path(nicos_ess.__file__).parent / "bifrost" / "setups"],
+    # The real motors' limits are in their IOCs, not in NICOS' setups. The detector tank
+    # keeps both edges out of the incident and straight-through beam: conservatively
+    # 45-135 degrees (the real range is nearer 50-120)
+    limits={"BIFRO-DtCar:MC-RotZ-01:Mtr": (45.0, 135.0)},
     broker="localhost:9092",
     workdir=os.environ.get("DITTO_WORKDIR", "/tmp/ditto"),
     sample_builder=os.environ.get("DITTO_BUILDER", f"{script}:ditto_instrument"),
