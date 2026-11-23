@@ -39,10 +39,10 @@ REPLAY = '''
 import json
 from pathlib import Path
 
-def efus(directory):
+def efus(directory, port=9001):
     senders = Path(directory) / "senders.json"
     senders.write_text(json.dumps({"senders": []}))
-    return {"efu": ["name:cbm,binary:/bin/cbm,config:c,calibration:c,topic:t,port:9001"],
+    return {"efu": [f"name:cbm,binary:/bin/cbm,config:c,calibration:c,topic:t,port:{port}"],
             "senders": str(senders)}
 
 def wrong(directory):
@@ -58,6 +58,14 @@ def test_the_replay_builder_writes_into_its_directory_and_names_the_efus(tmp_pat
     assert made["efu"][0].startswith("name:cbm,")
     assert json.loads(open(made["senders"]).read()) == {"senders": []}
     assert made["senders"] == str(tmp_path / "efus" / "senders.json")
+
+
+def test_the_replay_builder_is_given_its_options(tmp_path):
+    from niess_ditto.setup_generator import build_replay
+    builder = tmp_path / "replay.py"
+    builder.write_text(REPLAY)
+    made = build_replay(f"{builder}:efus", tmp_path / "efus", port=9002)
+    assert made["efu"][0].endswith("port:9002")
 
 
 def test_a_replay_builder_returning_something_else_is_refused(tmp_path):

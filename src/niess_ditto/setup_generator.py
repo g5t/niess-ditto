@@ -76,8 +76,9 @@ def build_model(builder, workdir, **options):
     return str(instrument), str(structure)
 
 
-def build_replay(builder, workdir):
-    """What a collecting model replays into: ``builder`` called with ``workdir``.
+def build_replay(builder, workdir, **options):
+    """What a collecting model replays into: ``builder`` called with ``workdir`` and
+    ``options``.
 
     It writes the EFUs' configuration and readout-replay's senders there and returns
     ``{"efu": [...], "senders": path}``. NICOS evaluates a setup in every process that
@@ -91,7 +92,7 @@ def build_replay(builder, workdir):
     workdir.mkdir(parents=True, exist_ok=True)
     with open(workdir / "replay.lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        made = builder_function(builder)(workdir)
+        made = builder_function(builder)(workdir, **options)
     if set(made) != {"efu", "senders"}:
         raise ValueError(f"{builder} returned {sorted(made)}, not 'efu' and 'senders'")
     return made
@@ -228,6 +229,7 @@ def make_ditto_setup(
     sample_builder_options=None,
     replay_efus=None,
     limits=None,
+    replay_efus_options=None,
 ):
     """Return the ``devices`` dict of a DITTO setup.
 
@@ -250,6 +252,7 @@ def make_ditto_setup(
     is called with a directory, writes what the EFUs and the replay read into it, and
     returns ``{"efu": [...], "senders": path}`` -- EFUs as ``mp-nexus-services --efu``
     takes them, added to ``efu``, and readout-replay's senders (see `build_replay`).
+    ``replay_efus_options`` are passed to ``replay_efus`` after the directory.
     ``limits`` maps a real device's PV to the ``(low, high)`` it can reach, in the
     device's units: ``{"BIFRO-DtCar:MC-RotZ-01:Mtr": (45, 135)}``. The real limits live in
     the IOC, not in the NICOS setups; a device without any keeps no limits, and one whose
@@ -265,7 +268,8 @@ def make_ditto_setup(
             model_builder, Path(workdir) / "model", **(model_options or {}))
     if not (instrument_json and structure_json):
         raise ValueError("give instrument_json and structure_json, or a model_builder")
-    replay = build_replay(replay_efus, Path(workdir) / "efus") if replay_efus else None
+    replay = build_replay(replay_efus, Path(workdir) / "efus",
+                          **(replay_efus_options or {})) if replay_efus else None
     if replay:
         efu = list(efu) + list(replay["efu"])
     names = dict(names or {})
