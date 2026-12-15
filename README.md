@@ -49,7 +49,8 @@ file go through the real ESS data-collection services.
   `count(charge=...)`.
 - `SimServiceManager` starts mccode-plumber's services (EFU, forwarder, EPICS mailbox,
   top-dead-centre publisher, kafka-to-nexus) and configures the forwarder.
-- `LocalFileWriterControlSink` and `NexusStructureFile` adapt ESS' file-writer devices
+- `LocalFileWriter` and `NexusStructureFile` adapt ESS' file-writer devices (ess-nicos's
+  `FileWriter` from 3.11, `FileWriterControlSink` and `FileWriterStatus` before)
   to a kafka-to-nexus DITTO runs itself.
 
 ## Usage in a NICOS setup
