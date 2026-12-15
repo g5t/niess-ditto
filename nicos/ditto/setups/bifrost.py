@@ -10,6 +10,13 @@ import os
 from pathlib import Path
 
 import nicos_ess
+
+try:
+    # niess with ECDC's zero: detector_tank_angle reads 0 with the tank across the beam
+    from niess.bifrost.samples import TANK_ZERO
+except ImportError:
+    # older niess: detector_tank_angle reads 0 with the centre channel along the beam
+    TANK_ZERO = 0.0
 from niess_ditto.setup_generator import make_ditto_setup
 
 prebuilt = os.environ.get("DITTO_INSTRUMENT"), os.environ.get("DITTO_STRUCTURE")
@@ -33,8 +40,9 @@ devices = make_ditto_setup(
     nicos_setups=[Path(nicos_ess.__file__).parent / "bifrost" / "setups"],
     # The real motors' limits are in their IOCs, not in NICOS' setups. The detector tank
     # keeps both edges out of the incident and straight-through beam: conservatively
-    # 45-135 degrees (the real range is nearer 50-120)
-    limits={"BIFRO-DtCar:MC-RotZ-01:Mtr": (45.0, 135.0)},
+    # 45-135 degrees of its centre channel from the beam (the real range is nearer
+    # 50-120), which is -45 to 45 of detector_tank_angle from ECDC's zero
+    limits={"BIFRO-DtCar:MC-RotZ-01:Mtr": (45.0 - TANK_ZERO, 135.0 - TANK_ZERO)},
     broker="localhost:9092",
     workdir=os.environ.get("DITTO_WORKDIR", "/tmp/ditto"),
     sample_builder=os.environ.get("DITTO_BUILDER", f"{script}:ditto_instrument"),
