@@ -386,16 +386,32 @@ def make_ditto_setup(
         alias="NexusStructure_DITTO",
         devclass="nicos_ess.devices.datasinks.nexus_structure.NexusStructureJsonFile",
     )
-    devices["FileWriterStatus"] = _device(
-        "nicos_ess.devices.datasinks.file_writer.FileWriterStatus",
-        description="Status of the file-writer",
-        brokers=[broker], statustopic=[TOPICS["command"]], unit="",
-    )
-    devices["FileWriterControl"] = _device(
-        "niess_ditto.nexus.LocalFileWriterControlSink",
-        description="Control for the file-writer",
-        writer_work_dir=f"{workdir}/writer",
-        brokers=[broker], pool_topic=TOPICS["pool"], instrument_topic=TOPICS["command"],
-        status="FileWriterStatus", nexus="NexusStructure",
-    )
+    writer = dict(writer_work_dir=f"{workdir}/writer", brokers=[broker],
+                  pool_topic=TOPICS["pool"], instrument_topic=TOPICS["command"],
+                  nexus="NexusStructure")
+    if new_file_writer():
+        # ess-nicos 3.11 on: one device starts, stops and follows the jobs
+        devices["FileWriter"] = _device(
+            "niess_ditto.nexus.LocalFileWriter",
+            description="Starts and stops file writing jobs",
+            statustopic=[TOPICS["command"]], unit="", **writer,
+        )
+    else:
+        devices["FileWriterStatus"] = _device(
+            "nicos_ess.devices.datasinks.file_writer.FileWriterStatus",
+            description="Status of the file-writer",
+            brokers=[broker], statustopic=[TOPICS["command"]], unit="",
+        )
+        devices["FileWriterControl"] = _device(
+            "niess_ditto.nexus.LocalFileWriter",
+            description="Control for the file-writer",
+            status="FileWriterStatus", **writer,
+        )
     return devices
+
+
+def new_file_writer():
+    """Whether ess-nicos has one ``FileWriter`` device (3.11 on) rather than
+    ``FileWriterControlSink`` and ``FileWriterStatus``."""
+    from nicos_ess.devices.datasinks import file_writer
+    return hasattr(file_writer, "FileWriter")
