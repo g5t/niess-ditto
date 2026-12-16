@@ -11,12 +11,8 @@ from pathlib import Path
 
 import nicos_ess
 
-try:
-    # niess with ECDC's zero: detector_tank_angle reads 0 with the tank across the beam
-    from niess.bifrost.samples import TANK_ZERO
-except ImportError:
-    # older niess: detector_tank_angle reads 0 with the centre channel along the beam
-    TANK_ZERO = 0.0
+# detector_tank_angle reads 0 with the tank across the beam, as ECDC has it
+from niess.bifrost.samples import TANK_ZERO
 from niess_ditto.setup_generator import make_ditto_setup
 
 prebuilt = os.environ.get("DITTO_INSTRUMENT"), os.environ.get("DITTO_STRUCTURE")
