@@ -4,7 +4,7 @@ from pathlib import Path
 from copy import deepcopy
 
 from nicos.core import Attach, Override, Param, nonemptystring
-from nicos_ess.devices.datasinks.file_writer import FileWriterControlSink
+from nicos_ess.devices.datasinks import file_writer
 from nicos_ess.devices.datasinks.nexus_structure import NexusStructureJsonFile
 
 from .sample import SimSample, put_sample
@@ -49,7 +49,13 @@ class NexusStructureFile(NexusStructureJsonFile):
         return structure
 
 
-class LocalFileWriterControlSink(FileWriterControlSink):
+#: ESS' file-writer device: from ess-nicos 3.11, one ``FileWriter`` starts, stops and
+#: follows the jobs; before, ``FileWriterControlSink`` did, with a ``FileWriterStatus``
+NEW_FILE_WRITER = hasattr(file_writer, "FileWriter")
+_FileWriter = file_writer.FileWriter if NEW_FILE_WRITER else file_writer.FileWriterControlSink
+
+
+class LocalFileWriter(_FileWriter):
     """ESS' file-writer control, creating the proposal directory the file goes in.
 
     The job names a file under the proposal's directory, relative to the file-writer's
@@ -63,6 +69,10 @@ class LocalFileWriterControlSink(FileWriterControlSink):
     }
 
     def _generate_filepath(self, file_num):
-        filepath = FileWriterControlSink._generate_filepath(self, file_num)
+        filepath = _FileWriter._generate_filepath(self, file_num)
         (Path(self.writer_work_dir) / filepath).parent.mkdir(parents=True, exist_ok=True)
         return filepath
+
+
+#: The name setups made before ess-nicos 3.11 use
+LocalFileWriterControlSink = LocalFileWriter
