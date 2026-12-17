@@ -1,0 +1,79 @@
+name: Test and build
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  release:
+    types: [published]
+
+env:
+  # ESS' NICOS, run from its source tree as at ESS. 3.12 renamed the livedata collector's
+  # `others` to `images`, which niess-ditto does not yet follow.
+  NICOS_REPOSITORY: ess-dmsc/nicos
+  NICOS_REF: "3.11.7"
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.NICOS_REPOSITORY }}
+          ref: ${{ env.NICOS_REF }}
+          path: nicos
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install NICOS' and nicos_ess' dependencies, and niess-ditto
+        # less numpy<2 (mccode-antlr needs numpy 2, as in the DITTO image), and
+        # nicos-fork and yuos-query, which are not on PyPI
+        run: |
+          python - nicos/pyproject.toml nicos/nicos_ess/pyproject.toml > nicos-requirements.txt <<'EOF'
+          import re, sys, tomllib
+          skip = {"numpy", "nicos-fork", "yuos-query"}
+          for path in sys.argv[1:]:
+              for dep in tomllib.load(open(path, "rb"))["project"]["dependencies"]:
+                  if re.match(r"[\w.-]+", dep)[0].lower().replace("_", "-") not in skip:
+                      print(dep)
+          EOF
+          python -m pip install -r nicos-requirements.txt . pytest
+      - name: Run tests
+        run: PYTHONPATH="$PWD/nicos" python -m pytest tests
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build and check the distributions
+        run: |
+          python -m pip install build twine
+          python -m build
+          python -m twine check --strict dist/*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    # needs a trusted publisher on PyPI for this repository and workflow file
+    if: github.event_name == 'release'
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
