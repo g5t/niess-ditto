@@ -22,6 +22,11 @@
 pip install niess-ditto
 ```
 
+into the Python environment of the NICOS install that runs DITTO. NICOS and ESS' NICOS
+devices (`nicos_ess`) come from that install, so niess-ditto does not depend on them;
+`nicos_ess` is not on PyPI. To develop outside a NICOS install, `uv sync --group nicos`
+fetches `nicos_ess` from ECDC's package index, which is reachable only from ESS.
+
 ## What it provides
 
 NICOS devices for a DITTO digital model of BIFROST: the instrument is driven through
