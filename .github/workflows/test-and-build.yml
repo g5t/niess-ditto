@@ -3,9 +3,10 @@ name: Test and build
 on:
   push:
     branches: ["main"]
-    tags: ["v*"]
   pull_request:
     branches: ["main"]
+  release:
+    types: [published]
 
 env:
   # ESS' NICOS, run from its source tree as at ESS. 3.12 renamed the livedata collector's
@@ -62,3 +63,17 @@ jobs:
         with:
           name: dist
           path: dist/
+
+  publish:
+    # needs a trusted publisher on PyPI for this repository and workflow file
+    if: github.event_name == 'release'
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
