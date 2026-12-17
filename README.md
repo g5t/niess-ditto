@@ -27,6 +27,10 @@ devices (`nicos_ess`) come from that install, so niess-ditto does not depend on 
 `nicos_ess` is not on PyPI. To develop outside a NICOS install, `uv sync --group nicos`
 fetches `nicos_ess` from ECDC's package index, which is reachable only from ESS.
 
+niess-ditto follows ESS' NICOS 3.12 and is tested against 3.11.7 and 3.12.0. Its
+esslivedata collector and DITTO's GUI configuration need 3.12; niess-ditto 0.1.0 is
+the release for 3.11.
+
 ## What it provides
 
 NICOS devices for a DITTO digital model of BIFROST: the instrument is driven through
@@ -171,7 +175,7 @@ The real BIFROST counts with ESS' `LiveDataCollector`, whose channels show what
 esslivedata reduces from the event and monitor streams. With `livedata=True`
 (`DITTO_LIVEDATA=1` for `nicos/ditto/setups/bifrost.py`) the setup takes that collector
 and its channels from the real instrument's setups, and the collector becomes
-`niess_ditto.livedata.SimLiveDataCollector`:
+`niess_ditto.livedata.SimLiveDataCollector`, which needs NICOS 3.12:
 
 ```python
 SetDetectors(livedata_collector)
