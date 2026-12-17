@@ -20,17 +20,19 @@ def test_the_real_collector_counts_on_charge_with_its_channels():
     assert cls == "niess_ditto.livedata.SimLiveDataCollector"
     assert config["brokers"] == ["broker:9092"] and config["monitors"] == ["charge"]
     assert config["data_topics"] == ["bifrost_livedata_nicos_data"]
-    for channel in config["others"]:
+    channels = config.get("images") or config["others"]  # NICOS 3.12, or before
+    for channel in channels:
         assert devices[channel][0] == f"{LIVEDATA}.DataChannel"
         assert devices[channel][1]["data_timeout"] == 3600.0
-    assert "psc_monitor" in config["others"] and "timer" in devices
+    assert "psc_monitor" in channels and "timer" in devices
 
 
+@pytest.mark.parametrize("attached_as", ["images", "others"])
 @pytest.mark.parametrize("first", ["livedata", "just-bin-it"])
-def test_the_channels_are_the_collectors_whichever_setup_is_read_first(first):
+def test_the_channels_are_the_collectors_whichever_setup_is_read_first(first, attached_as):
     # BIFROST's just-bin-it setup names its devices as livedata's does (NICOS 3.11.7)
     livedata = {
-        "collector": (f"{LIVEDATA}.LiveDataCollector", {"others": ["image"], "timers": ["timer"]}),
+        "collector": (f"{LIVEDATA}.LiveDataCollector", {attached_as: ["image"], "timers": ["timer"]}),
         "image": (f"{LIVEDATA}.DataChannel", {}),
         "timer": ("nicos_ess.devices.timer.TimerChannel", {}),
     }

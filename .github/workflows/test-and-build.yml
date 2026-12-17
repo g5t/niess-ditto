@@ -9,10 +9,8 @@ on:
     types: [published]
 
 env:
-  # ESS' NICOS, run from its source tree as at ESS. 3.12 renamed the livedata collector's
-  # `others` to `images`, which niess-ditto does not yet follow.
+  # ESS' NICOS, run from its source tree as at ESS
   NICOS_REPOSITORY: ess-dmsc/nicos
-  NICOS_REF: "3.11.7"
 
 jobs:
   test:
@@ -20,13 +18,16 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.12"]
+        # 3.12.0 is what BIFROST runs (as 3.12.0.rc1, the same commit); 3.11.7 is the
+        # last release whose livedata collector attaches its channels as `others`
+        nicos-ref: ["3.11.7", "3.12.0"]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
         with:
           repository: ${{ env.NICOS_REPOSITORY }}
-          ref: ${{ env.NICOS_REF }}
+          ref: ${{ matrix.nicos-ref }}
           path: nicos
       - uses: actions/setup-python@v7
         with:
