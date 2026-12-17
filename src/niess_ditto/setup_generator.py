@@ -169,19 +169,24 @@ def ensure_topics(broker, structure_json):
 LIVEDATA = "nicos_ess.devices.datasources.livedata"
 
 
-def livedata_devices(real, broker, data_timeout):
+def livedata_devices(setups, broker, data_timeout):
     """The real instrument's esslivedata collector and its channels, for DITTO.
+
+    ``setups`` are the real setups, as `translator.read_setups` gives them. The channels
+    come from the collector's own setup: just-bin-it's setup names its devices alike.
 
     The collector becomes `niess_ditto.livedata.SimLiveDataCollector`, counting on the
     proton charge preset. A channel's ``data_timeout`` must outlast a point: a monitor
     histogram arrives once, when the point has been simulated, not continuously.
     """
-    collectors = {name: config for name, (cls, config) in real.items()
+    collectors = {(setup, name): config for setup, devices in setups.items()
+                  for name, (cls, config) in devices.items()
                   if cls == f"{LIVEDATA}.LiveDataCollector"}
     if len(collectors) != 1:
         raise ValueError(f"expected one {LIVEDATA}.LiveDataCollector in the real setups, "
-                         f"found {sorted(collectors) or 'none'}")
-    (name, config), = collectors.items()
+                         f"found {sorted(n for _, n in collectors) or 'none'}")
+    ((setup, name), config), = collectors.items()
+    real = setups[setup]
     devices = {}
     for channel in [*config.get("others", ()), *config.get("timers", ())]:
         cls, channel_config = real[channel]
@@ -251,7 +256,7 @@ def make_ditto_setup(
     from mccode_antlr.common.expression import DataType
     from mccode_plumber.manage.orchestrate import get_instr_name_and_parameters, load_file_json
 
-    from .translator import read_setups, translate
+    from .translator import all_devices, read_setups, translate
 
     if model_builder:
         instrument_json, structure_json = build_model(
@@ -269,7 +274,8 @@ def make_ditto_setup(
         path.write_text(json.dumps(
             with_monitor_sources(load_file_json(structure_json), monitor_sources)))
         structure_json = str(path)
-    real = read_setups(nicos_setups)
+    setups = read_setups(nicos_setups)
+    real = all_devices(setups)
     found = translate(load_file_json(structure_json), real)
     nicos_of = {p: d for d, p in found.parameters.items()}
     speeds = set(found.controllers.values())
@@ -363,7 +369,7 @@ def make_ditto_setup(
         description=f"{instr_name} detector", mcstas="sim_det", monitors=["charge"],
     )
     if livedata:
-        added = livedata_devices(real, broker, livedata_timeout)
+        added = livedata_devices(setups, broker, livedata_timeout)
         clash = sorted(set(added) & set(devices))
         if clash:
             raise ValueError(f"esslivedata devices clash with DITTO's: {', '.join(clash)}")

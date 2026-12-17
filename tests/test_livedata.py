@@ -13,8 +13,8 @@ from niess_ditto.setup_generator import LIVEDATA, livedata_devices
 def test_the_real_collector_counts_on_charge_with_its_channels():
     import nicos_ess
     from niess_ditto.translator import read_setups
-    real = read_setups([Path(nicos_ess.__file__).parent / "bifrost" / "setups"])
-    devices = livedata_devices(real, "broker:9092", 3600.0)
+    setups = read_setups([Path(nicos_ess.__file__).parent / "bifrost" / "setups"])
+    devices = livedata_devices(setups, "broker:9092", 3600.0)
 
     cls, config = devices["livedata_collector"]
     assert cls == "niess_ditto.livedata.SimLiveDataCollector"
@@ -24,6 +24,24 @@ def test_the_real_collector_counts_on_charge_with_its_channels():
         assert devices[channel][0] == f"{LIVEDATA}.DataChannel"
         assert devices[channel][1]["data_timeout"] == 3600.0
     assert "psc_monitor" in config["others"] and "timer" in devices
+
+
+@pytest.mark.parametrize("first", ["livedata", "just-bin-it"])
+def test_the_channels_are_the_collectors_whichever_setup_is_read_first(first):
+    # BIFROST's just-bin-it setup names its devices as livedata's does (NICOS 3.11.7)
+    livedata = {
+        "collector": (f"{LIVEDATA}.LiveDataCollector", {"others": ["image"], "timers": ["timer"]}),
+        "image": (f"{LIVEDATA}.DataChannel", {}),
+        "timer": ("nicos_ess.devices.timer.TimerChannel", {}),
+    }
+    jbi = {name: ("nicos_ess.devices.datasources.just_bin_it.JustBinItImage", {})
+           for name in ("image", "timer")}
+    both = {"livedata": livedata, "just-bin-it": jbi}
+    setups = {first: both[first], **both}
+
+    devices = livedata_devices(setups, "broker:9092", 60.0)
+    assert devices["image"][0] == f"{LIVEDATA}.DataChannel"
+    assert devices["timer"][0] == "nicos_ess.devices.timer.TimerChannel"
 
 
 def _channel(name, last_update=None):
