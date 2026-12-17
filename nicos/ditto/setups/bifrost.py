@@ -24,6 +24,12 @@ prebuilt = os.environ.get("DITTO_INSTRUMENT"), os.environ.get("DITTO_STRUCTURE")
 collect = os.environ.get("DITTO_COLLECT", "") == "1"
 script = os.environ.get("DITTO_SCRIPT", "/opt/ditto/bifrost_phonon.py")
 
+# DITTO_EVENT_MONITORS=1 builds the psc, normalization and elastic monitors as event
+# (EVENT_0D) monitors, as ECDC configures the real ones, rather than the integrating
+# (IBM) ones a simulation defaults to: the model, each sample's build and the beam monitor
+# EFU's configuration must all agree, so all three are given it
+events = {"event_monitors": True} if os.environ.get("DITTO_EVENT_MONITORS", "") == "1" else {}
+
 devices = make_ditto_setup(
     instrument_json=prebuilt[0],
     structure_json=prebuilt[1],
@@ -31,7 +37,7 @@ devices = make_ditto_setup(
         "DITTO_MODEL", f"{script}:ditto_model"),
     # The simulated PVs take the real names, without niess's mcstas: prefix, so that
     # esslivedata finds the logs it knows; mccode-plumber holds EPICS to this machine
-    model_options={"real_pv_names": True, **({"collect": True} if collect else {})},
+    model_options={"real_pv_names": True, **({"collect": True} if collect else {}), **events},
     # The real instrument's setups name the devices, matched to parameters by PV
     nicos_setups=[Path(nicos_ess.__file__).parent / "bifrost" / "setups"],
     # The real motors' limits are in their IOCs, not in NICOS' setups. The detector tank
@@ -42,8 +48,9 @@ devices = make_ditto_setup(
     broker="localhost:9092",
     workdir=os.environ.get("DITTO_WORKDIR", "/tmp/ditto"),
     sample_builder=os.environ.get("DITTO_BUILDER", f"{script}:ditto_instrument"),
-    sample_builder_options={"collect": True} if collect else None,
+    sample_builder_options={**({"collect": True} if collect else {}), **events} or None,
     replay_efus=os.environ.get("DITTO_EFUS", f"{script}:ditto_efus") if collect else None,
+    replay_efus_options=events,
     # The real instrument's esslivedata channels: SetDetectors(livedata_collector)
     livedata=os.environ.get("DITTO_LIVEDATA", "") == "1",
     # Live, McStas' monitor histograms publish under the beam monitor EFU's names, as in

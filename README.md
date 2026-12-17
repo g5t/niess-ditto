@@ -159,6 +159,12 @@ so the replay is far faster; switch it off only to replay with an older readout-
 `DITTO_SCRIPT` names another `bifrost_phonon.py` for the model, sample and EFU builders
 at once.
 
+Simulated, every beam monitor is an integrating (IBM) monitor, so a ray drawn many times
+replays as one readout. `DITTO_EVENT_MONITORS=1` keeps the psc, normalization and elastic
+monitors event (EVENT_0D) monitors, as ECDC configures the real ones; the setup gives
+`event_monitors=True` to the model, sample and EFU builders alike, since the beam
+monitor EFU refuses readouts of another type than its channel's.
+
 ## Counting through esslivedata
 
 The real BIFROST counts with ESS' `LiveDataCollector`, whose channels show what
