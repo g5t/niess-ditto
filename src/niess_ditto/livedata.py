@@ -5,28 +5,26 @@ monitor streams, and NICOS' channels show what it publishes. `SimLiveDataCollect
 the same with one difference: the count is a simulation point, preset in proton charge
 by `niess_ditto.detector.ChargeChannel`, rather than a time.
 
-When the point finishes, its events have been sent and its monitor histograms published,
-but esslivedata may still be reducing them. The count therefore ends only once every
-channel has received data from this count and none has moved on for `settle` seconds.
+The collector of NICOS 3.12 resets esslivedata's workflows as a count starts and its
+channels take only data from after the reset. At the end of a count it waits for data
+covering the count's duration, but a point's data span its simulated pulses, not the
+count's wall time. So when the point finishes, its events sent and its monitor
+histograms published, the count instead waits until every channel has data from this
+count and none has moved on for `settle` seconds, and then takes the frames as they are.
 """
 import time
 
-import numpy as np
-from nicos.core import Param, floatrange, status
-from nicos.devices.generic.detector import Detector
+from nicos.core import ConfigurationError, Param, floatrange, status
 from nicos_ess.devices.datasources.livedata import LiveDataCollector
 
 
-def _time_of(da00):
+def _time_of(frame):
     """The instant an esslivedata output refers to: its job's latest observation."""
-    for variable in da00.data:
-        if getattr(variable, "name", None) == "time":
-            return np.asarray(variable.data).tobytes()
-    return None
+    return frame.meta.get("time") if frame is not None else None
 
 
 class SimLiveDataCollector(LiveDataCollector):
-    """ESS' livedata collector, counting a simulation point on charge."""
+    """ESS' livedata collector, counting a simulation point on charge (NICOS >= 3.12)."""
 
     parameters = {
         "settle": Param("Seconds every channel's data must stand still after the "
@@ -39,28 +37,19 @@ class SimLiveDataCollector(LiveDataCollector):
 
     _counting = False
     _point_done = None  # monotonic time the simulation point finished
-    _moved = None  # channel name -> (its latest `time`, monotonic time it changed)
+    _moved = None  # channel name -> (its frame's `time`, monotonic time it changed)
+
+    def doPreinit(self, mode):
+        if not hasattr(LiveDataCollector, "_count_seconds"):
+            raise ConfigurationError(self, "needs the livedata collector of NICOS 3.12 "
+                                           "or later")
+        LiveDataCollector.doPreinit(self, mode)
 
     def doStart(self):
-        """Reset esslivedata's accumulation and start the simulation point.
-
-        `LiveDataCollector` first waits, per channel, for the accumulation it is about
-        to reset: a real instrument always has one. A digital model has data only
-        while it counts, so a channel that has never received any is armed as it is,
-        and takes the first data it sees.
-        """
-        for ch in self._data_channels:
-            if ch._has_baseline.is_set():
-                ch.arm_reset()
-            else:
-                ch._gate_generation = None
-                ch._last_update = None
-        for workflow_id in self._workflow_ids():
-            self.send_workflow_reset_command(workflow_id)
         self._moved = {}
         self._point_done = None
         self._counting = True
-        Detector.doStart(self)
+        LiveDataCollector.doStart(self)
 
     def doFinish(self):
         self._counting = False
@@ -70,17 +59,9 @@ class SimLiveDataCollector(LiveDataCollector):
         self._counting = False
         LiveDataCollector.doStop(self)
 
-    def _dispatch_to_channels(self, timestamp_ns, da):
-        before = {ch.name: ch._last_update for ch in self._data_channels}
-        LiveDataCollector._dispatch_to_channels(self, timestamp_ns, da)
-        if self._moved is None:
-            return
-        stamp = _time_of(da)
-        now = time.monotonic()
-        for ch in self._data_channels:
-            accepted = ch._last_update != before[ch.name]
-            if accepted and self._moved.get(ch.name, (None,))[0] != stamp:
-                self._moved[ch.name] = (stamp, now)
+    def _count_seconds(self):
+        # doStatus has already waited for the data to settle: take the frames as they are
+        return 0.0
 
     def doStatus(self, maxage=0):
         st, text = LiveDataCollector.doStatus(self, maxage)
@@ -90,8 +71,12 @@ class SimLiveDataCollector(LiveDataCollector):
         now = time.monotonic()
         if self._point_done is None:
             self._point_done = now
+        for ch in self._data_channels:
+            stamp = _time_of(ch._frame)
+            if stamp is not None and self._moved.get(ch.name, (None,))[0] != stamp:
+                self._moved[ch.name] = (stamp, now)
         if now - self._point_done >= self.catchup_timeout:
-            # Channels still without data fail the count in their doFinish
+            # The collector warns of the channels still without data as it finishes
             return st, text
         moved = [self._moved.get(ch.name, (None, None))[1] for ch in self._data_channels]
         if None in moved:

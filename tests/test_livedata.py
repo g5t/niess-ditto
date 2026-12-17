@@ -1,7 +1,6 @@
 from pathlib import Path
 from types import SimpleNamespace as NS
 
-import numpy as np
 import pytest
 from nicos.core import status
 
@@ -46,12 +45,8 @@ def test_the_channels_are_the_collectors_whichever_setup_is_read_first(first, at
     assert devices["timer"][0] == "nicos_ess.devices.timer.TimerChannel"
 
 
-def _channel(name, last_update=None):
-    return NS(name=name, _last_update=last_update)
-
-
-def _da00(when):
-    return NS(data=[NS(name="time", data=np.array([when]))])
+def _channel(name):
+    return NS(name=name, _frame=None)
 
 
 @pytest.fixture
@@ -70,40 +65,42 @@ def _status(det):
     return SimLiveDataCollector.doStatus(det)
 
 
-def _arrive(det, monkeypatch, name, when):
-    def accept(self, timestamp_ns, da):
-        for ch in self._data_channels:
-            if ch.name == name:
-                ch._last_update = det.clock.now
-    monkeypatch.setattr(livedata.LiveDataCollector, "_dispatch_to_channels", accept)
-    SimLiveDataCollector._dispatch_to_channels(det, 0, _da00(when))
+def _arrive(det, name, when):
+    """esslivedata's output for `when` reaches channel `name`, as a 3.12 frame."""
+    for ch in det._data_channels:
+        if ch.name == name:
+            ch._frame = NS(meta={"start_time": 0.0, "time": when})
 
 
-def test_the_count_waits_for_every_channel_then_for_them_to_settle(collector, monkeypatch):
+def test_the_count_waits_for_every_channel_then_for_them_to_settle(collector):
     assert _status(collector)[0] == status.BUSY  # point done, nothing reduced yet
-    _arrive(collector, monkeypatch, "image", 1)
+    _arrive(collector, "image", 1)
     assert _status(collector)[0] == status.BUSY  # the monitor histogram is still due
     collector.clock.now = 101.0
-    _arrive(collector, monkeypatch, "monitor", 1)
+    _arrive(collector, "monitor", 1)
+    assert _status(collector)[0] == status.BUSY
     collector.clock.now = 103.5
-    _arrive(collector, monkeypatch, "image", 2)  # the event backlog still being reduced
+    _arrive(collector, "image", 2)  # the event backlog still being reduced
+    assert _status(collector)[0] == status.BUSY
     collector.clock.now = 106.0
     assert _status(collector)[0] == status.BUSY
     collector.clock.now = 106.6
     assert _status(collector)[0] == status.OK
 
 
-def test_a_republished_output_is_not_progress(collector, monkeypatch):
+def test_a_republished_output_is_not_progress(collector):
     _status(collector)
-    _arrive(collector, monkeypatch, "image", 1)
-    _arrive(collector, monkeypatch, "monitor", 1)
+    _arrive(collector, "image", 1)
+    _arrive(collector, "monitor", 1)
+    assert _status(collector)[0] == status.BUSY
     collector.clock.now = 102.0
-    _arrive(collector, monkeypatch, "image", 1)  # same `time`: nothing new reduced
+    _arrive(collector, "image", 1)  # a new frame with the same `time`: nothing new
+    assert _status(collector)[0] == status.BUSY
     collector.clock.now = 103.0
     assert _status(collector)[0] == status.OK
 
 
-def test_the_count_gives_up_waiting_and_leaves_the_channels_to_fail(collector, monkeypatch):
+def test_the_count_gives_up_waiting_and_leaves_the_channels_to_fail(collector):
     _status(collector)
     collector.clock.now = 220.0
     assert _status(collector)[0] == status.OK
@@ -112,3 +109,21 @@ def test_the_count_gives_up_waiting_and_leaves_the_channels_to_fail(collector, m
 def test_outside_a_count_the_status_is_the_collectors(collector):
     collector._counting = False
     assert _status(collector) == (status.OK, "")
+
+
+def test_the_settled_frames_are_taken_as_they_are():
+    assert SimLiveDataCollector._count_seconds(NS()) == 0.0
+
+
+def test_the_collector_uses_only_what_its_nicos_provides():
+    """The tests above use stand-ins; this checks them against the installed NICOS."""
+    import inspect
+    from nicos_ess.devices.datasources import livedata as ess
+    if not hasattr(ess.LiveDataCollector, "_count_seconds"):
+        pytest.skip("NICOS before 3.12: SimLiveDataCollector refuses to configure")
+    assert "self._data_channels =" in inspect.getsource(ess.LiveDataCollector.doPreinit)
+    assert "self._frame" in inspect.getsource(ess.DataChannel.doPreinit)
+    assert "_wait_for_data(self._count_seconds())" in inspect.getsource(
+        ess.LiveDataCollector.doFinish)
+    from nicos_ess.devices.datasources.livedata_protocol import TIME_STAMPS
+    assert "time" in TIME_STAMPS  # frames carry esslivedata's `time` in their meta
