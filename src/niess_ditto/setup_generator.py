@@ -188,7 +188,9 @@ def livedata_devices(setups, broker, data_timeout):
     ((setup, name), config), = collectors.items()
     real = setups[setup]
     devices = {}
-    for channel in [*config.get("others", ()), *config.get("timers", ())]:
+    # NICOS 3.12 attaches the channels as `images`, earlier releases as `others`
+    for channel in [*config.get("images", ()), *config.get("others", ()),
+                    *config.get("timers", ())]:
         cls, channel_config = real[channel]
         if cls == f"{LIVEDATA}.DataChannel":
             channel_config = dict(channel_config, data_timeout=data_timeout)
