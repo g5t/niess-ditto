@@ -96,14 +96,21 @@ def translate(structure: dict, setups: dict[str, tuple[str, dict]]) -> Translati
     return out
 
 
-def read_setups(paths, logger=None) -> dict[str, tuple[str, dict]]:
-    """Every device in the NICOS setups on ``paths``, as (class name, configuration)."""
+def read_setups(paths, logger=None) -> dict[str, dict[str, tuple[str, dict]]]:
+    """Each NICOS setup on ``paths``: its devices' (class name, configuration), by name.
+
+    Setups which exclude each other, as BIFROST's livedata and just-bin-it do, can name
+    different devices alike, so a device is only known with its setup.
+    """
     import logging
     from nicos.core.sessions.setups import readSetups
 
     info = readSetups(list(paths), logger or logging.getLogger('niess_ditto'))
-    devices = {}
-    for setup in info.values():
-        for name, device in ((setup or {}).get('devices') or {}).items():
-            devices[name] = (device[0], dict(device[1]))
-    return devices
+    return {setup: {name: (device[0], dict(device[1]))
+                    for name, device in ((content or {}).get('devices') or {}).items()}
+            for setup, content in info.items()}
+
+
+def all_devices(setups) -> dict[str, tuple[str, dict]]:
+    """Every device of ``setups``; of devices several setups name alike, an arbitrary one."""
+    return {name: device for devices in setups.values() for name, device in devices.items()}
