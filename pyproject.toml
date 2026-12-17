@@ -7,7 +7,7 @@ name = "niess-ditto"
 dynamic = ["version"]
 description = 'The DITTO interface for Neutron Instruments of the ESS'
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.11"
 license = "MIT"
 keywords = []
 authors = [
@@ -16,16 +16,13 @@ authors = [
 classifiers = [
   "Development Status :: 4 - Beta",
   "Programming Language :: Python",
-  "Programming Language :: Python :: 3.8",
-  "Programming Language :: Python :: 3.9",
-  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: Implementation :: CPython",
-  "Programming Language :: Python :: Implementation :: PyPy",
 ]
 dependencies = [
-  "nicos_ess",
+  # NICOS and nicos_ess come from the NICOS install DITTO runs in, not from here:
+  # nicos_ess is not on PyPI (see the nicos dependency group)
   # 0.35.0 drops a split's unused USERVARS, so samples share one primary
   "mccode-antlr>=0.35.0",
   # 0.26.2 keeps EPICS on loopback and publishes monitors under their structure's sources
@@ -42,9 +39,9 @@ dependencies = [
 ]
 
 [project.urls]
-Documentation = "https://github.com/Gregory Tucker/niess-ditto#readme"
-Issues = "https://github.com/Gregory Tucker/niess-ditto/issues"
-Source = "https://github.com/Gregory Tucker/niess-ditto"
+Documentation = "https://github.com/g5t/niess-ditto#readme"
+Issues = "https://github.com/g5t/niess-ditto/issues"
+Source = "https://github.com/g5t/niess-ditto"
 
 [tool.hatch.version]
 path = "src/niess_ditto/__about__.py"
@@ -74,6 +71,10 @@ exclude_lines = [
   "if __name__ == .__main__.:",
   "if TYPE_CHECKING:",
 ]
+
+[dependency-groups]
+# for development outside a NICOS install; uv takes it from ECDC's index below
+nicos = ["nicos_ess"]
 
 [tool.uv.sources]
 nicos_ess = { index = "ecdc-pypi" }
