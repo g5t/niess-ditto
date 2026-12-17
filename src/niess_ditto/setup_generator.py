@@ -240,7 +240,7 @@ def make_ditto_setup(
     sample; with it, ``sim_sample.load_sample(script)`` changes the sample.
     ``livedata`` adds the real instrument's esslivedata collector and channels, which
     count each point as the real instrument would (``SetDetectors(livedata_collector)``),
-    their data timeout ``livedata_timeout`` seconds.
+    their data timeout ``livedata_timeout`` seconds. It needs NICOS 3.12 or later.
     ``monitor_sources`` renames the Kafka sources of the monitors, by group name, as the
     real instrument's structure names them (see `with_monitor_sources`); everything
     DITTO starts uses the renamed structure, written into ``workdir``.
