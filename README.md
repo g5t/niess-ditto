@@ -101,16 +101,35 @@ instead of 1.5 MB for BIFROST.
 
 ## Changing the sample
 
-A sample script defines a niess section, `sample`, and the file's NXsample group,
-`nexus`. niess's `niess.bifrost.samples` (0.16.0) builds the section from McStas' sample components
+A sample is a niess section, put on the sample table, and the file's NXsample group.
+niess's `niess.bifrost.samples` (0.16.0) builds the section from McStas' sample components
 -- vanadium, powders, tunnelling, spin waves, S(Q,w) tables -- with their focusing on the
-analyzers and the elastic monitor done for you, and gives McStas and `nexus` the same
-shape (see `examples/`: `vanadium.py`, `alumina.py`, `picoline.py`):
+analyzers and the elastic monitor done for you, and gives McStas and the NXsample group
+the same shape. A NICOS script runs in the daemon, so it can build both and hand them to
+`use_sample`, wherever the daemon runs:
 
 ```python
-sim_sample.load_sample("examples/vanadium.py")   # ~7 s: the instrument is rebuilt
+from niess.bifrost.samples import Cylinder, sample, vanadium
+
+rod = Cylinder(radius=0.005, height=0.02)
+sim_sample.use_sample(sample(vanadium(rod)),
+                      {"name": "vanadium rod", "chemical_formula": "V", **rod.nexus()},
+                      name="vanadium rod")       # ~7 s: the instrument is rebuilt
 scan(sample_stack_rotation, 0, 1, 10, charge=100000)
 sim_sample.clear_sample()                        # back to the setup's own sample
+```
+
+Each NXsample value is a value, a `(value, units)` pair, or a file-writer JSON node used
+as it is; without one the group holds only `name` (default "user sample"), which is also
+what `sim_sample` reads.
+
+A sample can also be kept in a script on the daemon's machine that defines the two as
+`sample` and `nexus` (see `examples/`: `vanadium.py`, `alumina.py`, `picoline.py`;
+`/opt/ditto/examples` in the stacktainer-ditto image). `load_sample` resolves a relative
+path against the daemon's working directory:
+
+```python
+sim_sample.load_sample("examples/vanadium.py")
 ```
 
 The setup's `DITTO_BUILDER` (`bifrost_phonon.py:ditto_instrument` in
@@ -131,9 +150,9 @@ sim_sample.load_sample("examples/small_powder.py", offset=(0, 0.002, 0))   # 2 m
 ```
 
 A data file McStas ships is named bare (`powder("Al2O3_sapphire.laz", ...)`). One of
-your own goes beside the script as a path, `Path(__file__).parent / "mine.laz"`, which
-niess writes absolutely, so it does not matter that the simulation runs in NICOS'
-working directory.
+your own must be on the daemon's machine, whichever way the sample is given: in a script,
+beside it as a path, `Path(__file__).parent / "mine.laz"`, which niess writes absolutely,
+so it does not matter that the simulation runs in NICOS' working directory.
 
 ## Counting through the EFUs
 
